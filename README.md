@@ -1,35 +1,39 @@
+<h1 align="center">AI Expense Tracker</h1>
 
 <p align="center">
-  <a href="https://metana.io" target="_blank" rel="noopener noreferrer">
-    <img src="https://platform.metana.io/_next/image?url=%2Fmetana-logo.png&w=2048&q=75" alt="Metana Logo" width="260" />
-  </a>
-</p>
-
-<h1 align="center">How To Build Your Own AI Agent</h1>
-
-<p align="center">
-  <strong>Metana Workshop Setup Guide: Autonomous AI Expense Tracker</strong>
+  <strong>An Event-Driven, AI-Powered Expense &amp; Receipt Tracking System</strong>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Metana-How_To_Build_Your_Own_AI_Agent-4f46e5?style=flat-square" alt="Metana Workshop" />
-  <img src="https://img.shields.io/badge/React-19-blue?style=flat-square" alt="React 19" />
-  <img src="https://img.shields.io/badge/Supabase-Database-3ECF8E?style=flat-square" alt="Supabase" />
-  <img src="https://img.shields.io/badge/n8n-Automation-EA4B71?style=flat-square" alt="n8n" />
-  <img src="https://img.shields.io/badge/Google-Gemini_AI-4285F4?style=flat-square" alt="Gemini AI" />
+  <img src="https://img.shields.io/badge/React-19-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite" />
+  <img src="https://img.shields.io/badge/Supabase-Postgres_%26_Webhooks-3ECF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase" />
+  <img src="https://img.shields.io/badge/n8n-Workflow_Automation-EA4B71?style=flat-square&logo=n8n&logoColor=white" alt="n8n" />
+  <img src="https://img.shields.io/badge/Google-Gemini_AI-4285F4?style=flat-square&logo=googlegemini&logoColor=white" alt="Google Gemini AI" />
+</p>
+
+<p align="center">
+  <img src="./docs/app-preview.png" alt="AI Expense Tracker Dashboard" width="100%" />
 </p>
 
 ---
 
-Welcome to the Metana workshop: **How To Build Your Own AI Agent**! In this hands-on workshop, you will build an autonomous, AI-powered expense tracking agent by connecting a modern **React frontend** to **Supabase**, **n8n**, and **Google Gemini AI**.
+## Overview
 
-<p align="center">
-  <img src="./public/app-preview.jpg" alt="AI Expense Tracker Dashboard Preview" width="100%" style="border-radius: 8px; border: 1px solid #e2e8f0; margin-top: 16px;" />
-</p>
+**AI Expense Tracker** is a full-stack, event-driven expense management application that eliminates manual data entry. Users can type expenses in plain natural language (e.g., *"Coffee at Starbucks, $6.50"*) or receive receipt emails in Gmail, and an autonomous **n8n + Google Gemini** pipeline automatically extracts structured financial data (merchant, amount, currency, date, category, description, and confidence score) and updates the database in real time.
+
+### Key Highlights
+
+- **Natural-Language Expense Entry**: Submit unstructured text from a responsive, mobile-first React UI.
+- **Automated Email Receipt Ingestion**: A Gmail trigger polls incoming receipts and feeds them into the exact same AI extraction pipeline.
+- **Event-Driven Architecture**: The frontend never calls the LLM directly. Inserting a `pending` row in Supabase fires a **Database Webhook** that triggers n8n asynchronously.
+- **Structured AI Extraction & Validation**: Google Gemini parses raw text into strict JSON, validated and normalized by an n8n Code node before updating the original row.
+- **Confidence & Review Flagging**: Ambiguous or incomplete entries are automatically flagged as `needs_review` instead of guessing missing values.
+- **Mobile-First Responsive UI**: Native transaction cards on mobile (`< 768px`) and a full tabular dashboard with status filtering and search on desktop (`>= 768px`).
 
 ---
 
-## Architecture Overview
+## System Architecture
 
 ```text
 MANUAL EXPENSE FLOW
@@ -38,98 +42,132 @@ MANUAL EXPENSE FLOW
           │
           ▼
    [ React Frontend ]
-          │  (Supabase JS Client - INSERT row)
+          │  (Supabase JS Client: INSERT row, status: "pending")
           ▼
-   [ Supabase DB: public.expenses ]  ── status: "pending"
-          │
+   [ Supabase Postgres: public.expenses ]
           │  (Database Webhook fires on INSERT)
           ▼
-   [ n8n Automation Engine ]
-          │
-          │  (Sends raw text + schema prompt)
-          ▼
-   [ Google Gemini AI ]
-          │
-          │  (Returns structured JSON: merchant, amount, category, date)
-          ▼
-   [ n8n Parser & Supabase Node ]
-          │
-          │  (Updates existing row matching `id`)
-          ▼
-   [ Supabase DB: public.expenses ]  ── status: "completed"
-          │
-          │  (Frontend polls or auto-refreshes every 4s)
-          ▼
-   [ React Frontend ]  ── Displays parsed merchant, category & formatted amount!
+   [ n8n Webhook Trigger ] ──► [ Google Gemini AI ] ──► [ Code Parser ]
+                                                               │
+                                                               ▼
+   [ React Frontend ] ◄── (Auto-sync every 4s) ── [ Supabase Update Row ]
 
 
-EMAIL RECEIPT FLOW (OPTIONAL)
-=============================
-   [ Gmail Inbox ]
-          │
-          ▼
-   [ n8n Gmail Trigger ]
-          │
-          ▼
-   [ Supabase: Create Expense Row ] (source: "email", status: "pending")
-          │
-          ▼  (Fires the same Supabase INSERT Webhook above!)
-   [ Same n8n AI Processing Flow ]
+EMAIL RECEIPT FLOW
+==================
+   [ Gmail Inbox ] ──► [ n8n Gmail Trigger ] ──► [ Get Message ] ──► [ Supabase Create Row ]
+                                                                           │
+                                            (Fires the same INSERT Webhook)┘
 ```
 
 ---
 
-##  Prerequisites & Accounts Needed
+## n8n AI Agent Workflow
 
-Before starting, make sure you have:
+The complete, importable n8n workflow is included in [`n8n/ai-expense-tracker-workflow.json`](./n8n/ai-expense-tracker-workflow.json). It consists of two decoupled branches:
 
-1. **Node.js (v18+)** installed: [nodejs.org](https://nodejs.org/)
-2. **Supabase Account**: [supabase.com](https://supabase.com/)
-3. **n8n Account**: [n8n.io](https://n8n.io/) (n8n Cloud or self-hosted)
-4. **Google AI Studio Account**: [aistudio.google.com](https://aistudio.google.com/) (for free Gemini API access)
-5. **(Optional) Gmail Account**: If you want to enable automatic email receipt ingestion.
+1. **AI Processing Branch**: `Supabase Expense Webhook` (POST) → `Message a model` (Google Gemini) → `Parse Gemini Result` (JavaScript validation) → `Update a row` (Supabase).
+2. **Email Ingestion Branch**: `Gmail Trigger` → `Get a message` → `Create a row` (inserts `source: "email"`, `status: "pending"`, which triggers the AI branch via the Supabase `INSERT` webhook).
 
-> [!IMPORTANT]
-> Each participant must use their **own credentials**. Never share or commit secret keys.
+<p align="center">
+  <img src="./docs/n8n-workflow.png" alt="n8n AI Expense Tracker Workflow" width="100%" />
+</p>
+
+<details>
+<summary><strong>View Live Execution Runs (AI Branch &amp; Gmail Branch)</strong></summary>
+<br />
+<p><strong>AI Extraction Run (Webhook → Gemini → Code Parser → Supabase Update)</strong></p>
+<img src="./docs/n8n-execution-ai.jpg" alt="n8n AI Branch Execution" width="100%" />
+<br /><br />
+<p><strong>Gmail Ingestion Run (Gmail Trigger → Get Message → Supabase Create Row)</strong></p>
+<img src="./docs/n8n-execution-gmail.jpg" alt="n8n Gmail Branch Execution" width="100%" />
+</details>
 
 ---
 
-## Quick Start: Set Up the Frontend
+## Project Structure
 
-### 1. Clone & Install Dependencies
+```text
+.
+├── docs/
+│   ├── app-preview.png                    # Dashboard UI screenshot
+│   ├── n8n-workflow.png                   # n8n workflow canvas
+│   ├── n8n-execution-ai.jpg               # Successful AI extraction run
+│   └── n8n-execution-gmail.jpg            # Successful Gmail ingestion run
+├── n8n/
+│   └── ai-expense-tracker-workflow.json   # Exported n8n workflow (ready to import)
+├── supabase/
+│   └── schema.sql                         # Postgres table schema & RLS policies
+├── public/
+├── src/
+│   ├── App.jsx                            # Main React dashboard & mobile card views
+│   ├── App.css                            # Mobile-first responsive styles
+│   ├── index.css                          # Global styles & scrollbar polish
+│   └── supabase.js                        # Supabase client & env validation
+├── .env.example                           # Environment variable template
+└── package.json
+```
 
-Open your terminal in the project directory:
+---
+
+## Getting Started
+
+### Prerequisites
+
+- **Node.js** (v18+)
+- A **Supabase** project ([supabase.com](https://supabase.com/))
+- An **n8n** instance ([n8n.io](https://n8n.io/))
+- A **Google AI Studio** API key for Gemini ([aistudio.google.com](https://aistudio.google.com/))
+- *(Optional)* A **Gmail** account for email receipt ingestion
+
+### 1. Set Up Supabase
+
+1. Create a new Supabase project.
+2. Open **SQL Editor → New Query** and run the contents of [`supabase/schema.sql`](./supabase/schema.sql) to create the `public.expenses` table and Row Level Security (RLS) policies.
+3. From **Project Settings → API Keys**, copy your **Project URL** and **Publishable / anon key**.
+
+### 2. Import the n8n Workflow
+
+1. In n8n, create a new workflow and select **Import from File**, then choose [`n8n/ai-expense-tracker-workflow.json`](./n8n/ai-expense-tracker-workflow.json).
+2. Connect your **Google Gemini**, **Supabase**, and *(optional)* **Gmail** credentials to their respective nodes.
+3. Update the `projectRef` in the two Supabase nodes (`Update a row` and `Create a row`) to match your Supabase project ID.
+4. Copy the **Production URL** from the `Supabase Expense Webhook` node (`https://YOUR-N8N-HOST/webhook/expense-input`).
+5. Activate/Publish the workflow.
+6. In Supabase, go to **Database → Webhooks → Create Webhook**:
+   - Table: `public.expenses`
+   - Event: `INSERT` only
+   - Method: `POST`
+   - URL: Paste your n8n Production Webhook URL.
+
+### 3. Run the React Frontend
 
 ```bash
 # Install dependencies
 npm install
 
-# Ensure Supabase client library is installed
-npm install @supabase/supabase-js
-```
-
-### 2. Configure Environment Variables
-
-Copy `.env.example` to create your local `.env` file:
-
-```bash
+# Create your local environment file
 cp .env.example .env
 ```
 
-Open `.env` in VS Code or your text editor:
+Add your Supabase credentials to `.env`:
 
 ```env
 VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
 VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY
 ```
 
-### 3. Start the Development Server
+Start the development server:
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173) in your browser.
+Open [http://localhost:5173](http://localhost:5173) and try submitting `"Coffee at Starbucks, $6.50"`.
 
 ---
 
+## Security Notes
+
+- `.env` is gitignored so API keys are never committed.
+- Only the public/anon Supabase key is used in the browser; privileged Supabase and Gemini credentials stay inside n8n.
+- The included RLS policies in `supabase/schema.sql` allow anonymous `SELECT` and `INSERT` for demo purposes. For a multi-user production app, enable **Supabase Auth**, add a `user_id` column, and scope RLS policies to `auth.uid() = user_id`.

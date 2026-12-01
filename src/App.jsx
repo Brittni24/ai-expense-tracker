@@ -9,16 +9,16 @@ const SAMPLE_PROMPTS = [
   "Trader Joe's groceries, $84.50",
 ];
 
-const CATEGORY_COLORS = {
-  "Food & Dining": { bg: "#fef3c7", text: "#92400e" },
-  "Transportation": { bg: "#e0e7ff", text: "#3730a3" },
-  "Shopping": { bg: "#fce7f3", text: "#9d174d" },
-  "Bills & Utilities": { bg: "#fee2e2", text: "#991b1b" },
-  "Entertainment": { bg: "#ede9fe", text: "#5b21b6" },
-  "Healthcare": { bg: "#dcfce7", text: "#166534" },
-  "Education": { bg: "#e0f2fe", text: "#075985" },
-  "Travel": { bg: "#ccfbf1", text: "#115e59" },
-  "Other": { bg: "#f1f5f9", text: "#475569" },
+const CATEGORY_META = {
+  "Food & Dining": { color: "#d97706", bg: "#fef3c7" },
+  "Transportation": { color: "#0284c7", bg: "#e0f2fe" },
+  "Shopping": { color: "#db2777", bg: "#fce7f3" },
+  "Bills & Utilities": { color: "#dc2626", bg: "#fee2e2" },
+  "Entertainment": { color: "#0d9488", bg: "#ccfbf1" },
+  "Healthcare": { color: "#16a34a", bg: "#dcfce7" },
+  "Education": { color: "#2563eb", bg: "#dbeafe" },
+  "Travel": { color: "#0891b2", bg: "#cffafe" },
+  "Other": { color: "#57534e", bg: "#f5f5f4" },
 };
 
 export default function App() {
@@ -54,7 +54,7 @@ export default function App() {
     if (!input.trim()) return;
 
     if (!isSupabaseConfigured || !supabase) {
-      setError("Supabase is not configured yet. Check your .env file!");
+      setError("Supabase is not configured. Check your .env file.");
       return;
     }
 
@@ -73,8 +73,8 @@ export default function App() {
       setError(error.message);
     } else {
       setInput("");
-      setSuccessNotice("Expense added! n8n webhook is sending it to Gemini AI...");
-      setTimeout(() => setSuccessNotice(""), 6000);
+      setSuccessNotice("Expense saved. Gemini is categorizing it now.");
+      setTimeout(() => setSuccessNotice(""), 5000);
       await loadExpenses();
     }
 
@@ -103,7 +103,6 @@ export default function App() {
 
     void fetchExpenses();
 
-    // Polling every 4 seconds to pick up updates from n8n & Gemini
     const interval = setInterval(() => {
       void fetchExpenses();
     }, 4000);
@@ -123,9 +122,34 @@ export default function App() {
   }, [expenses]);
 
   const pendingCount = useMemo(() => {
-    return expenses.filter(
-      (item) => item.status === "pending" || item.status === "needs_review"
-    ).length;
+    return expenses.filter((item) => item.status === "pending").length;
+  }, [expenses]);
+
+  const reviewCount = useMemo(() => {
+    return expenses.filter((item) => item.status === "needs_review").length;
+  }, [expenses]);
+
+  const categoryBreakdown = useMemo(() => {
+    const totals = {};
+    let categorizedTotal = 0;
+
+    for (const item of expenses) {
+      const amt = Number(item.amount);
+      if (!amt || amt <= 0) continue;
+      const cat = item.category || "Other";
+      totals[cat] = (totals[cat] || 0) + amt;
+      categorizedTotal += amt;
+    }
+
+    return Object.entries(totals)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([name, amount]) => ({
+        name,
+        amount,
+        pct: categorizedTotal > 0 ? Math.round((amount / categorizedTotal) * 100) : 0,
+        color: (CATEGORY_META[name] || CATEGORY_META["Other"]).color,
+      }));
   }, [expenses]);
 
   const filteredExpenses = useMemo(() => {
@@ -146,573 +170,371 @@ export default function App() {
   }, [expenses, filterStatus, searchQuery]);
 
   return (
-    <div className="app-layout">
-      {/* Top Navbar */}
-      <nav className="navbar">
-        <div className="nav-container">
-          <div className="brand-group">
-            <img
-              src="https://platform.metana.io/_next/image?url=%2Fmetana-logo.png&w=2048&q=75"
-              alt="Metana"
-              className="brand-logo"
-            />
-            <span className="badge-workshop">How To Build Your Own AI Agent</span>
+    <div className="app-shell">
+      {/* Top Navigation */}
+      <header className="topbar">
+        <div className="topbar-inner">
+          <div className="brand">
+            <span className="brand-dot" aria-hidden="true"></span>
+            <span className="brand-name">Ledger</span>
+            <span className="brand-divider">/</span>
+            <span className="brand-sub">Expense Tracker</span>
           </div>
 
-          <div className="nav-actions">
-            <div
-              className={`connection-pill ${
-                isSupabaseConfigured ? "connected" : "disconnected"
+          <div className="topbar-right">
+            <span
+              className={`sync-pill ${
+                isSupabaseConfigured ? "is-online" : "is-offline"
               }`}
             >
-              <span className="status-dot"></span>
-              <span className="pill-prefix">Supabase </span>
-              <span>{isSupabaseConfigured ? "Connected" : "Missing"}</span>
-            </div>
+              <span className="sync-dot"></span>
+              {isSupabaseConfigured ? "Live Sync" : "Disconnected"}
+            </span>
 
             <button
               type="button"
-              className={`btn-refresh ${refreshing ? "spinning" : ""}`}
+              className={`refresh-btn ${refreshing ? "spinning" : ""}`}
               onClick={() => loadExpenses(true)}
-              title="Refresh expenses list"
+              aria-label="Refresh expenses"
             >
               <svg
-                width="16"
-                height="16"
+                width="14"
+                height="14"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                strokeWidth="2.5"
+                strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               >
                 <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2" />
               </svg>
-              <span>Refresh</span>
+              <span>Sync</span>
             </button>
           </div>
         </div>
-      </nav>
+      </header>
 
-      {/* Main Content Area */}
-      <main className="content-container">
-        {/* Environment Alert when not configured */}
+      {/* Main Workspace */}
+      <main className="workspace">
         {!isSupabaseConfigured && (
-          <div className="alert-card warning">
-            <div className="alert-icon">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
-                <line x1="12" y1="9" x2="12" y2="13"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
-              </svg>
-            </div>
-            <div className="alert-body">
-              <h3>Supabase Connection Required</h3>
-              <p>
-                Your frontend is not connected to Supabase yet. Create a{" "}
-                <code>.env</code> file in your project root with your project credentials:
-              </p>
-              <pre className="code-block">
-{`VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
-VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_KEY`}
-              </pre>
-              <p className="hint">
-                After saving <code>.env</code>, restart Vite with <code>npm run dev</code>.
-              </p>
-            </div>
+          <div className="setup-banner">
+            <strong>Supabase not connected:</strong> Add{" "}
+            <code>VITE_SUPABASE_URL</code> and{" "}
+            <code>VITE_SUPABASE_ANON_KEY</code> to your <code>.env</code> file
+            and restart Vite.
           </div>
         )}
 
-        {/* Hero Section */}
-        <header className="page-header">
-          <div className="header-text">
-            <span className="sub-heading">METANA • HOW TO BUILD YOUR OWN AI AGENT</span>
-            <h1>AI Expense Tracker</h1>
-            <p>
-              Type expenses in natural language or ingest emails. The Metana AI agent
-              pipeline uses Supabase Webhooks, n8n, and Google Gemini to extract structured
-              financial data automatically.
-            </p>
-          </div>
-        </header>
-
-        {/* Statistics Cards */}
-        <section className="stats-grid">
-          <div className="stat-card">
-            <span className="stat-label">Total Recorded Amount</span>
-            <div className="stat-value">
-              <span className="currency-tag">$</span>
-              {totalAmount.toLocaleString("en-US", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </div>
-            <span className="stat-sub">From {expenses.length} total entries</span>
-          </div>
-
-          <div className="stat-card">
-            <span className="stat-label">AI Processed</span>
-            <div className="stat-value text-success">{completedCount}</div>
-            <span className="stat-sub">Structured & categorized by Gemini</span>
-          </div>
-
-          <div className="stat-card">
-            <span className="stat-label">Pending / Processing</span>
-            <div className="stat-value text-amber">{pendingCount}</div>
-            <span className="stat-sub">In queue or awaiting webhook</span>
-          </div>
-
-          <div className="stat-card">
-            <span className="stat-label">Live Sync Status</span>
-            <div className="stat-value sync-indicator">
-              <span className="pulse-beacon"></span>
-              Active
-            </div>
-            <span className="stat-sub">Auto-syncing every 4 seconds</span>
-          </div>
-        </section>
-
-        {/* Add Expense Form Card */}
-        <section className="panel-card form-panel">
-          <div className="panel-header">
-            <div>
-              <h2>Add New Expense</h2>
-              <p>Describe your expense naturally in plain text or English.</p>
-            </div>
-          </div>
-
-          <form onSubmit={addExpense} className="expense-form">
-            <div className="input-row">
-              <div className="input-wrapper">
-                <input
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="e.g. Coffee at Starbucks, $6.50"
-                  disabled={loading}
-                  className="expense-input"
-                />
-                {input && (
-                  <button
-                    type="button"
-                    className="clear-btn"
-                    onClick={() => setInput("")}
-                    title="Clear input"
-                  >
-                    ×
-                  </button>
-                )}
+        <div className="workspace-grid">
+          {/* Left Column: Summary + Quick Entry */}
+          <aside className="sidebar-col">
+            {/* Forest Green Summary Card */}
+            <section className="balance-card">
+              <div className="balance-top">
+                <span className="balance-label">Total Recorded Spend</span>
+                <span className="balance-count">{expenses.length} entries</span>
               </div>
 
-              <button
-                type="submit"
-                disabled={loading || !input.trim()}
-                className="btn-submit"
-              >
-                {loading ? (
-                  <>
-                    <span className="spinner-sm"></span>
-                    <span>Saving...</span>
-                  </>
-                ) : (
-                  <>
+              <div className="balance-amount">
+                ${totalAmount.toLocaleString("en-US", {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </div>
+
+              <div className="balance-stats">
+                <div className="b-stat">
+                  <span className="b-stat-num">{completedCount}</span>
+                  <span className="b-stat-lbl">Completed</span>
+                </div>
+                <div className="b-stat">
+                  <span className="b-stat-num">{pendingCount}</span>
+                  <span className="b-stat-lbl">Pending</span>
+                </div>
+                <div className="b-stat">
+                  <span className="b-stat-num">{reviewCount}</span>
+                  <span className="b-stat-lbl">Review</span>
+                </div>
+              </div>
+
+              {categoryBreakdown.length > 0 && (
+                <div className="breakdown-section">
+                  <div className="breakdown-bar">
+                    {categoryBreakdown.map((cat) => (
+                      <div
+                        key={cat.name}
+                        className="breakdown-seg"
+                        style={{
+                          width: `${Math.max(cat.pct, 4)}%`,
+                          backgroundColor: cat.color,
+                        }}
+                        title={`${cat.name}: $${cat.amount.toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}`}
+                      />
+                    ))}
+                  </div>
+                  <div className="breakdown-legend">
+                    {categoryBreakdown.map((cat) => (
+                      <div key={cat.name} className="legend-item">
+                        <span
+                          className="legend-dot"
+                          style={{ backgroundColor: cat.color }}
+                        ></span>
+                        <span className="legend-name">{cat.name}</span>
+                        <span className="legend-pct">{cat.pct}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Quick Add Card */}
+            <section className="entry-card">
+              <h2 className="card-heading">Log an expense</h2>
+              <p className="card-sub">
+                Type a purchase in plain text. Receipts sent to Gmail are
+                captured automatically.
+              </p>
+
+              <form onSubmit={addExpense} className="entry-form">
+                <div className="textarea-wrap">
+                  <textarea
+                    rows={3}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        void addExpense(e);
+                      }
+                    }}
+                    placeholder="e.g. Coffee at Starbucks, $6.50"
+                    disabled={loading}
+                    className="entry-input"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || !input.trim()}
+                  className="submit-btn"
+                >
+                  {loading ? "Saving..." : "Add Expense"}
+                </button>
+              </form>
+
+              <div className="examples-block">
+                <span className="examples-title">Quick fill</span>
+                <div className="examples-list">
+                  {SAMPLE_PROMPTS.map((prompt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="example-chip"
+                      onClick={() => setInput(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {error && <div className="msg-box msg-error">{error}</div>}
+              {successNotice && (
+                <div className="msg-box msg-success">{successNotice}</div>
+              )}
+            </section>
+          </aside>
+
+          {/* Right Column: Activity Feed */}
+          <section className="feed-col">
+            <div className="feed-card">
+              <div className="feed-header">
+                <div className="feed-title-row">
+                  <h2>Transactions</h2>
+                  <div className="search-wrap">
                     <svg
-                      width="16"
-                      height="16"
+                      className="search-ico"
+                      width="14"
+                      height="14"
                       viewBox="0 0 24 24"
                       fill="none"
                       stroke="currentColor"
-                      strokeWidth="2.5"
+                      strokeWidth="2"
                     >
-                      <path d="M12 5v14M5 12h14" />
+                      <circle cx="11" cy="11" r="8" />
+                      <line x1="21" y1="21" x2="16.65" y2="16.65" />
                     </svg>
-                    <span>Add Expense</span>
-                  </>
-                )}
-              </button>
-            </div>
+                    <input
+                      type="text"
+                      placeholder="Search..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="search-input"
+                    />
+                  </div>
+                </div>
 
-            {/* Quick Sample Chips */}
-            <div className="sample-prompts">
-              <span className="sample-title">Try sample:</span>
-              <div className="chips-list">
-                {SAMPLE_PROMPTS.map((prompt, i) => (
+                <div className="filter-row">
                   <button
-                    key={i}
                     type="button"
-                    className="chip-btn"
-                    onClick={() => setInput(prompt)}
+                    className={`filter-pill ${
+                      filterStatus === "all" ? "active" : ""
+                    }`}
+                    onClick={() => setFilterStatus("all")}
                   >
-                    {prompt}
+                    All ({expenses.length})
                   </button>
-                ))}
-              </div>
-            </div>
-          </form>
-
-          {/* Feedback messages */}
-          {error && <div className="notice-banner error-notice">{error}</div>}
-          {successNotice && (
-            <div className="notice-banner success-notice">
-              <span className="check-icon">✓</span> {successNotice}
-            </div>
-          )}
-        </section>
-
-        {/* Expenses List & Table */}
-        <section className="panel-card table-panel">
-          <div className="table-header-row">
-            <div>
-              <h2>Recent Expenses</h2>
-              <p>Live rows stored in Supabase and enriched by n8n.</p>
-            </div>
-
-            {/* Filter Tabs & Search */}
-            <div className="table-controls">
-              <div className="filter-tabs">
-                <button
-                  type="button"
-                  className={`tab-btn ${filterStatus === "all" ? "active" : ""}`}
-                  onClick={() => setFilterStatus("all")}
-                >
-                  All ({expenses.length})
-                </button>
-                <button
-                  type="button"
-                  className={`tab-btn ${
-                    filterStatus === "completed" ? "active" : ""
-                  }`}
-                  onClick={() => setFilterStatus("completed")}
-                >
-                  Completed ({completedCount})
-                </button>
-                <button
-                  type="button"
-                  className={`tab-btn ${
-                    filterStatus === "pending" ? "active" : ""
-                  }`}
-                  onClick={() => setFilterStatus("pending")}
-                >
-                  Pending ({expenses.filter((x) => x.status === "pending").length})
-                </button>
-                <button
-                  type="button"
-                  className={`tab-btn ${
-                    filterStatus === "needs_review" ? "active" : ""
-                  }`}
-                  onClick={() => setFilterStatus("needs_review")}
-                >
-                  Needs Review (
-                  {expenses.filter((x) => x.status === "needs_review").length})
-                </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filterStatus === "completed" ? "active" : ""
+                    }`}
+                    onClick={() => setFilterStatus("completed")}
+                  >
+                    Completed ({completedCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filterStatus === "pending" ? "active" : ""
+                    }`}
+                    onClick={() => setFilterStatus("pending")}
+                  >
+                    Pending ({pendingCount})
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-pill ${
+                      filterStatus === "needs_review" ? "active" : ""
+                    }`}
+                    onClick={() => setFilterStatus("needs_review")}
+                  >
+                    Needs Review ({reviewCount})
+                  </button>
+                </div>
               </div>
 
-              <div className="search-box">
-                <input
-                  type="text"
-                  placeholder="Filter table..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Desktop Table View (min-width: 768px) */}
-          <div className="table-responsive desktop-view">
-            <table className="expenses-table">
-              <thead>
-                <tr>
-                  <th>Merchant & Raw Input</th>
-                  <th>Category</th>
-                  <th>Amount</th>
-                  <th>Date</th>
-                  <th>Source</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
+              <div className="tx-list">
                 {filteredExpenses.map((expense) => {
-                  const categoryStyle =
-                    CATEGORY_COLORS[expense.category] || CATEGORY_COLORS["Other"];
+                  const catInfo =
+                    CATEGORY_META[expense.category] || CATEGORY_META["Other"];
+                  const displayName =
+                    expense.merchant ||
+                    (expense.status === "pending"
+                      ? "Processing entry..."
+                      : "Unspecified merchant");
+                  const initial = (expense.merchant || expense.raw_input || "E")
+                    .trim()
+                    .charAt(0)
+                    .toUpperCase();
+
+                  const formattedDate = expense.expense_date
+                    ? expense.expense_date
+                    : expense.created_at
+                    ? new Date(expense.created_at).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        year: "numeric",
+                      })
+                    : "-";
 
                   return (
-                    <tr key={expense.id} className={`row-${expense.status}`}>
-                      <td className="cell-merchant">
-                        <div className="merchant-title">
-                          {expense.merchant || (
-                            <span className="text-unprocessed">
-                              {expense.status === "pending"
-                                ? "Extracting merchant..."
-                                : "Unspecified Merchant"}
-                            </span>
-                          )}
-                        </div>
-                        {expense.raw_input && (
-                          <div className="raw-snippet" title={expense.raw_input}>
-                            "{expense.raw_input}"
-                          </div>
-                        )}
-                        {expense.description && (
-                          <div className="desc-snippet">
-                            {expense.description}
-                          </div>
-                        )}
-                      </td>
+                    <article key={expense.id} className="tx-row">
+                      <div
+                        className="tx-avatar"
+                        style={{
+                          backgroundColor: catInfo.bg,
+                          color: catInfo.color,
+                        }}
+                        aria-hidden="true"
+                      >
+                        {initial}
+                      </div>
 
-                      <td>
-                        {expense.category ? (
+                      <div className="tx-main">
+                        <div className="tx-top">
                           <span
-                            className="category-pill"
-                            style={{
-                              backgroundColor: categoryStyle.bg,
-                              color: categoryStyle.text,
-                            }}
+                            className={`tx-merchant ${
+                              !expense.merchant ? "is-muted" : ""
+                            }`}
                           >
-                            {expense.category}
+                            {displayName}
                           </span>
-                        ) : (
-                          <span className="text-light">—</span>
-                        )}
-                      </td>
-
-                      <td className="cell-amount">
-                        {expense.amount != null ? (
-                          <span className="amount-highlight">
-                            {expense.currency === "USD" || !expense.currency
-                              ? "$"
-                              : `${expense.currency} `}
-                            {Number(expense.amount).toLocaleString("en-US", {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
+                          <span className="tx-amount">
+                            {expense.amount != null ? (
+                              <>
+                                {expense.currency === "USD" || !expense.currency
+                                  ? "$"
+                                  : `${expense.currency} `}
+                                {Number(expense.amount).toLocaleString("en-US", {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
+                              </>
+                            ) : (
+                              <span className="tx-pending-amt">Pending</span>
+                            )}
                           </span>
-                        ) : (
-                          <span className="text-pending-amount">Pending AI</span>
+                        </div>
+
+                        {expense.raw_input && (
+                          <p className="tx-raw" title={expense.raw_input}>
+                            {expense.raw_input}
+                          </p>
                         )}
-                      </td>
 
-                      <td className="cell-date">
-                        {expense.expense_date
-                          ? expense.expense_date
-                          : expense.created_at
-                          ? new Date(expense.created_at).toLocaleDateString()
-                          : "—"}
-                      </td>
+                        <div className="tx-meta">
+                          <div className="tx-tags">
+                            {expense.category && (
+                              <span className="tx-category">
+                                {expense.category}
+                              </span>
+                            )}
+                            <span className="tx-sep">·</span>
+                            <span className="tx-date">{formattedDate}</span>
+                            <span className="tx-sep">·</span>
+                            <span className="tx-source">
+                              {expense.source === "email" ? "Gmail" : "Manual"}
+                            </span>
+                          </div>
 
-                      <td>
-                        <span className={`source-tag tag-${expense.source || "manual"}`}>
-                          {expense.source === "email" ? "Email" : "Manual"}
-                        </span>
-                      </td>
-
-                      <td>
-                        <span className={`status-badge badge-${expense.status}`}>
-                          {expense.status === "completed" && (
-                            <span className="badge-icon">✓</span>
-                          )}
-                          {expense.status === "pending" && (
-                            <span className="badge-pulse"></span>
-                          )}
-                          {expense.status === "needs_review" && (
-                            <span className="badge-icon">!</span>
-                          )}
-                          {expense.status === "pending"
-                            ? "AI Processing"
-                            : expense.status === "needs_review"
-                            ? "Needs Review"
-                            : "Completed"}
-                        </span>
-                      </td>
-                    </tr>
+                          <span
+                            className={`tx-status st-${
+                              expense.status || "pending"
+                            }`}
+                          >
+                            {expense.status === "completed"
+                              ? "Completed"
+                              : expense.status === "needs_review"
+                              ? "Needs Review"
+                              : "Pending"}
+                          </span>
+                        </div>
+                      </div>
+                    </article>
                   );
                 })}
 
                 {filteredExpenses.length === 0 && (
-                  <tr>
-                    <td colSpan="6" className="empty-state">
-                      <div className="empty-box">
-                        <svg
-                          width="36"
-                          height="36"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="#94a3b8"
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          style={{ marginBottom: "6px" }}
-                        >
-                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                          <polyline points="14 2 14 8 20 8" />
-                          <line x1="16" y1="13" x2="8" y2="13" />
-                          <line x1="16" y1="17" x2="8" y2="17" />
-                          <polyline points="10 9 9 9 8 9" />
-                        </svg>
-                        <h3>No expenses found</h3>
-                        <p>
-                          {expenses.length === 0
-                            ? "Add your first expense above or send a test email to get started!"
-                            : "No expenses match your current search and filter criteria."}
-                        </p>
-                      </div>
-                    </td>
-                  </tr>
+                  <div className="tx-empty">
+                    <p className="tx-empty-title">No transactions found</p>
+                    <p className="tx-empty-sub">
+                      {expenses.length === 0
+                        ? "Log your first expense on the left to get started."
+                        : "Try clearing your search or switching filters."}
+                    </p>
+                  </div>
                 )}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile Card List View (< 768px) */}
-          <div className="mobile-expense-list mobile-view">
-            {filteredExpenses.map((expense) => {
-              const categoryStyle =
-                CATEGORY_COLORS[expense.category] || CATEGORY_COLORS["Other"];
-
-              return (
-                <div
-                  key={expense.id}
-                  className={`mobile-expense-card card-${expense.status}`}
-                >
-                  <div className="card-top-row">
-                    <div className="card-merchant">
-                      {expense.merchant || (
-                        <span className="text-unprocessed">
-                          {expense.status === "pending"
-                            ? "Extracting merchant..."
-                            : "Unspecified Merchant"}
-                        </span>
-                      )}
-                    </div>
-                    <div className="card-amount">
-                      {expense.amount != null ? (
-                        <span className="amount-highlight">
-                          {expense.currency === "USD" || !expense.currency
-                            ? "$"
-                            : `${expense.currency} `}
-                          {Number(expense.amount).toLocaleString("en-US", {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
-                        </span>
-                      ) : (
-                        <span className="text-pending-amount">Pending AI</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {expense.raw_input && (
-                    <div className="card-raw-snippet">
-                      "{expense.raw_input}"
-                    </div>
-                  )}
-
-                  {expense.description && (
-                    <div className="card-desc-snippet">
-                      {expense.description}
-                    </div>
-                  )}
-
-                  <div className="card-meta-row">
-                    <div className="card-tags-group">
-                      {expense.category && (
-                        <span
-                          className="category-pill"
-                          style={{
-                            backgroundColor: categoryStyle.bg,
-                            color: categoryStyle.text,
-                          }}
-                        >
-                          {expense.category}
-                        </span>
-                      )}
-                      <span className={`source-tag tag-${expense.source || "manual"}`}>
-                        {expense.source === "email" ? "Email" : "Manual"}
-                      </span>
-                      <span className="card-date">
-                        {expense.expense_date
-                          ? expense.expense_date
-                          : expense.created_at
-                          ? new Date(expense.created_at).toLocaleDateString()
-                          : "—"}
-                      </span>
-                    </div>
-
-                    <div className="card-status-wrapper">
-                      <span className={`status-badge badge-${expense.status}`}>
-                        {expense.status === "completed" && (
-                          <span className="badge-icon">✓</span>
-                        )}
-                        {expense.status === "pending" && (
-                          <span className="badge-pulse"></span>
-                        )}
-                        {expense.status === "needs_review" && (
-                          <span className="badge-icon">!</span>
-                        )}
-                        {expense.status === "pending"
-                          ? "AI Processing"
-                          : expense.status === "needs_review"
-                          ? "Needs Review"
-                          : "Completed"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-
-            {filteredExpenses.length === 0 && (
-              <div className="empty-state">
-                <div className="empty-box">
-                  <svg
-                    width="36"
-                    height="36"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#94a3b8"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{ marginBottom: "6px" }}
-                  >
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                    <line x1="16" y1="13" x2="8" y2="13" />
-                    <line x1="16" y1="17" x2="8" y2="17" />
-                    <polyline points="10 9 9 9 8 9" />
-                  </svg>
-                  <h3>No expenses found</h3>
-                  <p>
-                    {expenses.length === 0
-                      ? "Add your first expense above or send a test email to get started!"
-                      : "No expenses match your current search and filter criteria."}
-                  </p>
-                </div>
               </div>
-            )}
-          </div>
-        </section>
-      </main>
-
-      {/* Footer */}
-      <footer className="page-footer">
-        <div className="footer-content">
-          <p className="footer-title">
-            Metana • <strong>How To Build Your Own AI Agent</strong> Workshop
-          </p>
-          <p className="footer-sub">
-            Built with React, Supabase, n8n & Google Gemini •{" "}
-            <a
-              href="https://metana.io"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="footer-link"
-            >
-              metana.io
-            </a>
-          </p>
+            </div>
+          </section>
         </div>
-      </footer>
+      </main>
     </div>
   );
 }
